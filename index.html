@@ -2974,6 +2974,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   img,video{max-width:100%}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+/* portfolio-lead-guide-restore-20261217 */
+.lead-guide-restored{display:flex!important;visibility:visible!important;opacity:1!important}
 </style>
 <style id="commercial-pro-shield-contrast">.btn:not([class*="whatsapp" i]):not([class*="dark" i]):not([class*="black" i]):not([class*="green" i]):not([href*="wa.me"]),a[class*="button"]:not([class*="whatsapp" i]):not([class*="dark" i]):not([href*="wa.me"]),[class*="btn-primary"],[class*="button-primary"],[class*="nav-cta"],[class*="header-cta"],[class*="hire-btn"],[class*="hire-me"],button[type="submit"],input[type="submit"]{color:#000000!important}[class*="eyebrow"]:not([class*="light" i]):not([class*="white" i]),[class*="kicker"]:not([class*="light" i]),[class*="text-link"]:not([class*="light" i]),[class*="link-arrow"]:not([class*="light" i]){color:#C24E00!important}</style>
 <style id="commercial-pro-shield-refine">body>header,.site-header,#site-header,[class*="main-header" i],[class*="top-header" i]{background:#F7F7F7!important}[class*="hire-bar" i] a:not([class*="btn" i]),[class*="hirebar" i] a:not([class*="btn" i]),[class*="sticky-hire" i] a:not([class*="btn" i]){color:#FF6E00!important}</style>
@@ -3893,7 +3895,7 @@ function leadViewer(large){
   +'</div>';
 }
 function leadNote(){
- return '<div class="lead-note"><span class="lead-lock" aria-hidden="true">α</span><p><b>Protected sheet preview.</b> Swipe left and right through 40 masked sample rows from each dataset. Contact details stay masked under the Momentum Kelvin Alpha Preview Only watermark, full lists are shared only with clients after agreement, and there is no download, export or copy route for this preview.</p></div>';
+ return '<div class="lead-note lead-guide-restored" role="note"><span class="lead-lock" aria-hidden="true">α</span><p><b>Protected sheet preview.</b> Swipe left and right through 40 masked sample rows from each dataset. Contact details stay masked under the Momentum Kelvin Alpha Preview Only watermark, full lists are shared only with clients after agreement, and there is no download, export or copy route for this preview.</p></div>';
 }
 function leadHomeSection(){
  return '<section style="padding-top:0"><div class="wrap"><div class="lead-panel reveal">'
