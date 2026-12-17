@@ -1,0 +1,115 @@
+name: Refine Commercial Pro Shield colors
+on:
+  push:
+    paths:
+      - '.github/workflows/commercial-pro-shield-colors.yml'
+permissions:
+  contents: write
+jobs:
+  refine-colors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove cream tint, brown gradients, navy text; vivid accents
+        run: |
+          python3 - <<'PY'
+          import re, collections, pathlib
+          p = pathlib.Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          orig = s
+          def inventory(label, text):
+              hexes = collections.Counter('#'+h.upper() for h in re.findall(r'#([0-9a-fA-F]{6})\b', text))
+              rgbs = collections.Counter(re.findall(r'rgba?\(\s*([0-9]+\s*,\s*[0-9]+\s*,\s*[0-9]+)', text))
+              print(label, 'HEX', sorted(hexes.items()))
+              print(label, 'RGB', sorted(rgbs.items()))
+          inventory('BEFORE', s)
+          for label in ['Home','Services','Live Work','Pricing','About','Contact','Hire me','Helvetica','Source Sans 3','Kelvin']:
+              assert label in s, f'missing preserved content: {label}'
+          counts = {}
+          s, counts['rgba(246,232,204) cream -> rgba(247,247,247)'] = re.subn(r'246\s*,\s*232\s*,\s*204', '247,247,247', s)
+          s, counts['#F6E8CC -> #F7F7F7'] = re.subn(r'#F6E8CC\b', '#F7F7F7', s, flags=re.I)
+          s, counts['background #DDDDDD -> #F3F3F3'] = re.subn(r'(?i)(background(?:-color)?\s*:\s*)#DDDDDD\b', r'\g<1>#F3F3F3', s)
+          s, counts['background rgba(221,221,221) -> rgba(243,243,243)'] = re.subn(r'(?i)(background(?:-color)?\s*:\s*rgba?\(\s*)221\s*,\s*221\s*,\s*221', r'\g<1>243,243,243', s)
+          ddd_vars = sorted(set(re.findall(r'(--[A-Za-z0-9_-]+)\s*:\s*#DDDDDD\b', s, re.I)))
+          print('DDD_VARS', ddd_vars)
+          for v in ddd_vars:
+              s, n = re.subn(r'(?i)(background(?:-color)?\s*:\s*)var\(\s*' + re.escape(v) + r'\b[^)]*\)', r'\g<1>#F3F3F3', s)
+              counts[f'background var({v}) -> #F3F3F3'] = n
+          s, counts['color #1B164F navy text -> #000000'] = re.subn(r'(?i)(?<![-\w])color(\s*:\s*)#1B164F\b', r'color\g<1>#000000', s)
+          navy_vars = sorted(set(re.findall(r'(--[A-Za-z0-9_-]+)\s*:\s*#1B164F\b', s, re.I)))
+          print('NAVY_VARS', navy_vars)
+          for v in navy_vars:
+              s, n = re.subn(r'(?i)(?<![-\w])color\s*:\s*var\(\s*' + re.escape(v) + r'\b[^)]*\)', 'color:#000000', s)
+              counts[f'color var({v}) -> #000000'] = n
+          keep_words = ['eyebrow','kicker','text-link','link-arrow','link','small','label','caption','meta','tag','badge','category','overline','footer','contact-pill','pill']
+          dark_words = ['dark','inverse','hire-bar','hirebar','sticky-hire','on-black','black-bg']
+          changed_selectors = []
+          def rule_repl(m):
+              sel, body = m.group(1), m.group(2)
+              if '#C24E00' not in body.upper():
+                  return m.group(0)
+              short = re.split(r'[;>]', sel)[-1].strip()[-220:]
+              low = short.lower()
+              if any(w in low for w in dark_words):
+                  new_body = re.sub(r'#C24E00\b', '#FF6E00', body, flags=re.I)
+              elif any(w in low for w in keep_words) or re.search(r'(^|[\s,>+~])a([\s:.,\[#]|$)', low):
+                  new_body = re.sub(r'(?i)(background(?:-color)?|border(?:-color)?|fill|stroke)(\s*:\s*)#C24E00\b', r'\g<1>\g<2>#FF6E00', body)
+              else:
+                  new_body = re.sub(r'#C24E00\b', '#FF6E00', body, flags=re.I)
+              if new_body != body:
+                  changed_selectors.append(short)
+              return sel + '{' + new_body + '}'
+          s = re.sub(r'([^{}]+)\{([^{}]+)\}', rule_repl, s)
+          counts['rules #C24E00 -> #FF6E00 (non-link/accent)'] = len(changed_selectors)
+          print('CHANGED_SELECTORS_SAMPLE', changed_selectors[:40])
+          def gradient_spans(text):
+              spans = []
+              for m in re.finditer(r'(?:linear|radial|conic)-gradient\(', text):
+                  i = m.end(); depth = 1
+                  while i < len(text) and depth:
+                      if text[i] == '(': depth += 1
+                      elif text[i] == ')': depth -= 1
+                      i += 1
+                  spans.append((m.start(), i, text[m.start():i]))
+              return spans
+          grads_before = gradient_spans(s)
+          print('GRADIENTS_BEFORE', len(grads_before), [g[2][:180] for g in grads_before[:30]])
+          dark_pat = re.compile(r'#000000\b|#444444\b|#1B164F\b|rgba?\(\s*0\s*,\s*0\s*,\s*0|rgba?\(\s*68\s*,\s*68\s*,\s*68|rgba?\(\s*27\s*,\s*22\s*,\s*79', re.I)
+          orange_pat = re.compile(r'#FF6E00\b|#FF6C00\b|#C24E00\b|255\s*,\s*110\s*,\s*0|255\s*,\s*108\s*,\s*0|194\s*,\s*78\s*,\s*0', re.I)
+          replaced = 0
+          for start, end, grad in reversed(grads_before):
+              if (dark_pat.search(grad) and orange_pat.search(grad)) or ('#1B164F' in grad.upper() and '#000000' in grad.upper()):
+                  s = s[:start] + 'linear-gradient(#000000,#000000)' + s[end:]
+                  replaced += 1
+          counts['black/orange gradients -> solid black'] = replaced
+          print('SWAP_COUNTS', counts)
+          print('NAMED_WARM_WORDS', {w: len(re.findall(r'\\b'+w+r'\\b', s, re.I)) for w in ['cream','tan','brown','gold','olive','yellow','beige','khaki']})
+          print('HSL_COUNT', len(re.findall(r'hsla?\(', s, re.I)))
+          if 'commercial-pro-shield-refine' not in s:
+              style = ('<style id="commercial-pro-shield-refine">'
+                'body>header,.site-header,#site-header,[class*="main-header" i],[class*="top-header" i]{background:#F7F7F7!important}'
+                '[class*="hire-bar" i] a:not([class*="btn" i]),[class*="hirebar" i] a:not([class*="btn" i]),[class*="sticky-hire" i] a:not([class*="btn" i]){color:#FF6E00!important}'
+                '</style>\n')
+              s = s.replace('</head>', style + '</head>', 1)
+          inventory('AFTER', s)
+          assert not re.search(r'246\s*,\s*232\s*,\s*204', s), 'cream rgba remains'
+          for old in ['#A84E0B','#2B1A0E','#FBF4E6','#FFF0D1','#EAD9BC','#7A5C3E','#8A6D1F','#F6E8CC']:
+              assert old not in s.upper(), f'warm token remains {old}'
+          for start, end, grad in gradient_spans(s):
+              assert not (dark_pat.search(grad) and orange_pat.search(grad)), f'brown gradient remains {grad[:160]}'
+          assert '#FF6E00' in s.upper() and '#FF6C00' in s.upper() and '#25D366' in s.upper() and '#C83A3A' in s.upper()
+          for label in ['Home','Services','Live Work','Pricing','About','Contact','Hire me','Helvetica','Source Sans 3','Kelvin']:
+              assert label in s, f'lost preserved content: {label}'
+          assert s != orig and abs(len(s) - len(orig)) < 6000, 'unexpected size change'
+          p.write_text(s, encoding='utf-8')
+          print('ASSERTIONS PASSED')
+          PY
+      - name: Commit refinement and remove temporary workflow
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git rm .github/workflows/commercial-pro-shield-colors.yml
+          git diff --cached --stat
+          git commit -m 'Refine Commercial Pro Shield colors: neutral header, solid black gradients'
+          git push
