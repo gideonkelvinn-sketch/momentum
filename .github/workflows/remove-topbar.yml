@@ -1,0 +1,54 @@
+name: Inspect portfolio structure (temporary)
+"on":
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/remove-topbar.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect topbar, header, nav, fonts, colors
+        run: |
+          python3 - <<'PY'
+          import re
+          from collections import Counter
+          from pathlib import Path
+          s = Path("index.html").read_text(encoding="utf-8")
+          print("LEN", len(s))
+          marker = '<div class="topbar">'
+          print("TOPBAR_COUNT", s.count(marker))
+          start = s.index(marker)
+          depth = 0; end = None
+          for m in re.finditer(r"<div\b[^>]*>|</div\s*>", s[start:]):
+              tag = m.group(0)
+              if tag.startswith("</"):
+                  depth -= 1
+                  if depth == 0:
+                      end = start + m.end(); break
+              elif not tag.endswith("/>"):
+                  depth += 1
+          print("TOPBAR_START_END_LEN", start, end, end-start)
+          print("TOPBAR", s[start:end])
+          print("AFTER_TOPBAR", repr(s[end:end+2500]))
+          for name in ["MAIN_NAV", "const NAV", "footNav", "drawer", "mobileNav", "mainNav"]:
+              for m in re.finditer(re.escape(name), s):
+                  seg = s[max(0,m.start()-120):m.start()+700].replace("\n"," ")
+                  print("CTX", name, seg[:820])
+                  break
+          styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", s, re.S|re.I))
+          print("STYLE_LEN", len(styles), "STYLE_BLOCKS", len(re.findall(r'<style', s)))
+          hexes = Counter(h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", styles))
+          print("TOP_HEX_IN_STYLE", hexes.most_common(45))
+          rgbas = Counter(re.findall(r"rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+", styles))
+          print("TOP_RGBA_IN_STYLE", rgbas.most_common(25))
+          fonts = Counter(f.strip() for f in re.findall(r"font-family\s*:\s*([^;}]*)" , styles))
+          print("FONT_FAMILIES", fonts.most_common(20))
+          for m in re.finditer(r"fonts\.googleapis[^\"']*", s):
+              print("GOOGLE_FONTS", m.group(0))
+          for token in ['<a class="btn btn-line btn-sm" href="#/contact?book=1">Book a Call</a>', '<a class="btn btn-line btn-sm" href="#/login">Client Login</a>', '<a class="btn btn-acc btn-sm" href="#/contact">Hire Me</a>']:
+              print("HEADER_TOKEN_COUNT", token, s.count(token))
+          PY
