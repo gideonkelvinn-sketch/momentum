@@ -27,7 +27,6 @@ jobs:
               print("REPLACE", label, "found", found)
               assert found == count, f"{label}: expected {count}, found {found}"
               s = s.replace(old, new)
-          # 1) Remove ONLY the balanced topbar element before <header>
           marker = '<div class="topbar">'
           assert s.count(marker) == 1, "topbar count"
           start = s.index(marker)
@@ -51,25 +50,27 @@ jobs:
           assert s[end:end+20].lstrip().startswith("<header"), "header immediately after topbar"
           s = s[:start] + s[end:]
           assert marker not in s and "WhatsApp me directly" not in s
-          # 2) Primary menu: calm 6 items; Hire Me stays as header button
-          rep('const MAIN_NAV=[["home","Home"],["about","About"],["services","Services"],["industries","Industries"],["work","Live Work"],["templates","Templates"],["leads","Lead Portfolio"],["store","Store"],["journal","Journal"],["portal","Portal"],["contact","Contact"]];', 'const MAIN_NAV=[["home","Home"],["services","Services"],["work","Live Work"],["pricing","Pricing"],["about","About"],["contact","Contact"]];', "MAIN_NAV 11 to 6")
-          # Header actions: keep only Hire Me (Book a Call / Client Login remain via hero, footer, mobile menu)
+          m = re.search(r'const MAIN_NAV\s*=\s*\[.*?\];', s, re.S)
+          print("MAIN_NAV_OLD", m.group(0)[:600] if m else None)
+          assert m and '"industries"' in m.group(0) and '"templates"' in m.group(0) and '"portal"' in m.group(0)
+          s = s[:m.start()] + 'const MAIN_NAV=[["home","Home"],["services","Services"],["work","Live Work"],["pricing","Pricing"],["about","About"],["contact","Contact"]];' + s[m.end():]
+          print("MAIN_NAV_NEW 6 items")
           rep('<a class="btn btn-ghost btn-sm header-book" href="#/contact?book=1">Book a Call</a>', '', "header Book a Call removed")
           rep('<a class="btn btn-ghost btn-sm" href="#/portal">Client Login</a>', '', "header Client Login removed")
           assert '<a class="btn btn-acc btn-sm" href="#/contact">Hire Me</a>' in s
-          # Footer: every route reachable
-          rep('document.getElementById("footNav").innerHTML=[["home","Home"],["services","Services"],["work","Live Work"],["pricing","Pricing"],["process","Process"],["faq","FAQ"],["about","About"],["contact","Contact"]]', 'document.getElementById("footNav").innerHTML=[["home","Home"],["about","About"],["services","Services"],["industries","Industries"],["work","Live Work"],["templates","Templates"],["leads","Lead Portfolio"],["store","Store"],["journal","Journal"],["portal","Client Portal"],["reviews","Reviews"],["pricing","Pricing"],["process","Process"],["faq","FAQ"],["builder","Growth Builder"],["contact","Contact"]]', "footNav all routes")
-          # Mobile menu NAV is left untouched (all routes); verify it still exists
+          m = re.search(r'document\.getElementById\("footNav"\)\.innerHTML\s*=\s*\[.*?\](?=\.map)', s, re.S)
+          print("FOOTNAV_OLD", m.group(0)[:600] if m else None)
+          assert m
+          s = s[:m.start()] + 'document.getElementById("footNav").innerHTML=[["home","Home"],["about","About"],["services","Services"],["industries","Industries"],["work","Live Work"],["templates","Templates"],["leads","Lead Portfolio"],["store","Store"],["journal","Journal"],["portal","Client Portal"],["reviews","Reviews"],["pricing","Pricing"],["process","Process"],["faq","FAQ"],["builder","Growth Builder"],["contact","Contact"]]' + s[m.end():]
+          print("FOOTNAV_NEW 16 routes")
           assert 'const NAV=' in s and 'id="mobileMenu"' in s
           for route in ["home","about","services","industries","work","templates","leads","store","journal","portal","reviews","pricing","process","faq","builder","contact"]:
               assert f'["{route}",' in s, route
-          # 3) Fonts: reference pairing Helvetica headings + Source Sans body (Source Sans 3 on Google Fonts)
           rep('family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400', 'family=Source+Sans+3:ital,wght@0,400;0,600;0,700;0,800;1,400', "google fonts link")
           for old, new in [('"Space Grotesk",sans-serif','Helvetica,Arial,sans-serif'), ('"Space Grotesk"','Helvetica'), ('Space Grotesk','Helvetica'), ('"IBM Plex Sans",system-ui,sans-serif','"Source Sans 3",system-ui,sans-serif'), ('"IBM Plex Sans"','"Source Sans 3"'), ('IBM Plex Sans','Source Sans 3')]:
               n = s.count(old); print("FONT_REPLACE", old, "->", new, n); s = s.replace(old, new)
           assert "Space Grotesk" not in s and "IBM Plex Sans" not in s
           assert "Helvetica,Arial,sans-serif" in s and '"Source Sans 3"' in s
-          # 4) Palette: cobalt/blue-grey/green-mint to warm brown/yellow/orange (reference orange #FF6C00 kept for accents)
           hex_map = {"#2457FF":"#A84E0B", "#11161C":"#2B1A0E", "#667085":"#7A5C3E", "#E4E0D8":"#EAD9BC", "#FF6B35":"#FF6C00", "#DCEFE7":"#FFF0D1", "#F7F5EF":"#FBF4E6", "#16835B":"#8A6D1F"}
           for old, new in hex_map.items():
               s, n = re.subn(re.escape(old), new, s, flags=re.I)
@@ -80,7 +81,6 @@ jobs:
               s, n = re.subn(re.escape(old), new, s)
               print("RGBA_REPLACE", old, "->", new, n)
           assert "#2457FF" not in s.upper() and "36,87,255" not in s
-          # Contrast checks (WCAG ratio)
           def lum(hexc):
               vals = [int(hexc[i:i+2],16)/255 for i in (1,3,5)]
               vals = [v/12.92 if v <= 0.03928 else ((v+0.055)/1.055)**2.4 for v in vals]
@@ -90,7 +90,6 @@ jobs:
               return (hi+0.05)/(lo+0.05)
           for a,b,label in [("#FFFFFF","#A84E0B","white on primary buttons"), ("#A84E0B","#FBF4E6","primary on cream"), ("#2B1A0E","#FBF4E6","ink on cream"), ("#7A5C3E","#FBF4E6","muted brown on cream"), ("#FFFFFF","#2B1A0E","white on brown-black"), ("#2B1A0E","#FFF0D1","ink on pale yellow"), ("#2B1A0E","#FF6C00","ink on reference orange")]:
               r = ratio(a,b); print("CONTRAST", label, a, b, round(r,2)); assert r >= 4.5, label
-          # Preserved content checks
           for token in ["<header", "Hire Me", "Book a Call", "Get Started", "I build systems that", "Black and white portrait of Kelvin Alpha", "Contact Kelvin", "kelvinalpha55@gmail.com", "+234 814 597 6276", "Chat on WhatsApp", "Client Portal"]:
               assert token in s, f"preserved missing: {token}"
           styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", s, re.S|re.I))
