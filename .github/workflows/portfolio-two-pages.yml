@@ -1,0 +1,170 @@
+name: Portfolio two pages Kelvin 2026-12-17
+on:
+  push:
+    paths:
+      - '.github/workflows/portfolio-two-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: portfolio-two-pages
+  cancel-in-progress: false
+jobs:
+  two-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Keep Home and Live Work only in menu, disable removed pages
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          p = pathlib.Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          orig = s
+          WA_HIRE = ('https://wa.me/2348145976276?text=Hi%20Kelvin%2C%20I%20found%20you%20'
+                     'through%20the%20Momentum%20website.%20I%20would%20like%20to%20hire%20'
+                     'you%20for%20my%20business.')
+          WA_BOOK = ('https://wa.me/2348145976276?text=Hi%20Kelvin%2C%20I%20found%20you%20'
+                     'through%20the%20Momentum%20website.%20I%20would%20like%20to%20request%20'
+                     'a%20call.')
+
+          def replace_once(old, new, label):
+              global s
+              assert s.count(old) == 1, (label, s.count(old))
+              s = s.replace(old, new, 1)
+
+          def sub_once(pattern, repl, label, flags=0):
+              global s
+              s2, n = re.subn(pattern, repl, s, count=1, flags=flags)
+              assert n == 1, (label, n)
+              s = s2
+
+          # Protected baseline: organised layout, prior removals, filters,
+          # exact original logo, Home, Live Work and Hire Me.
+          for token in ('portfolio-organize-20261217', 'portfolio-removals-20261217',
+                        'portfolio-filter-fix-20261217', 'logo-dark', 'logo-light',
+                        '#FF6E00', 'galCount', 'homeGalCount', 'PAGES.home=function',
+                        'PAGES.work=function', 'Hire Me'):
+              assert token in s, token
+          start = s.index('LIVE_SITES=[') + len('LIVE_SITES=')
+          live = json.loads(s[start:s.index('];', start) + 1])
+          assert len(live) == 75, len(live)
+          assert sum(1 for x in live if x.get('c') == 'travel') == 5
+          assert sum(1 for x in live if x.get('c') == 'realestate') == 17
+
+          # 1. Visible menu: Home and Live Work only, desktop and mobile.
+          # Logo and Hire Me button stay exactly where they are.
+          sub_once(r'var NAV=\[.*?\];\s+var MAIN_NAV=\[.*?\];',
+                   'var NAV=[["home","Home"],["work","Live Work"]]; '
+                   'var MAIN_NAV=[["home","Home"],["work","Live Work"]];',
+                   'main and mobile nav')
+          # Mobile menu also listed every industry under the menu. Remove
+          # that list so the opened menu shows Home and Live Work only,
+          # plus the existing contact pills and socials below.
+          replace_once('''+NICHES.map(function(n){return '<a href="#/industry/'+n.id+'" data-p="industries" style="font-size:1.02rem;padding-left:22px;color:var(--mut)">› '+esc(n.name)+'</a>'}).join("")''',
+                       '', 'mobile industry list')
+
+          # 2. Footer menus stop pointing at the removed pages. The first
+          # footer column becomes the same two item menu. Company links to
+          # pages Kelvin did not remove stay, minus its Contact entry.
+          sub_once(r'document\.getElementById\("footNav"\)\.innerHTML=\[.*?\]\.map',
+                   'document.getElementById("footNav").innerHTML='
+                   '[["home","Home"],["work","Live Work"]].map',
+                   'footer nav')
+          replace_once('<div><h4>About</h4><div id="footNav"></div></div>',
+                       '<div><h4>Menu</h4><div id="footNav"></div></div>',
+                       'footer menu heading')
+          replace_once(',["contact","Hire Me"]', '', 'footer company contact')
+          # Support column: drop the Services and Contact page links.
+          replace_once('<a href="#/services">Free growth audit</a>', '',
+                       'footer services link')
+          replace_once('<a href="#/contact">Contact Kelvin</a>', '',
+                       'footer contact link')
+          # Assistant shortcuts: drop View Pricing.
+          replace_once('<a href="#/pricing">View Pricing</a>', '',
+                       'assistant pricing shortcut')
+
+          # 3. Hire Me and Book a Call stay, retargeted to Kelvin WhatsApp
+          # because the Contact page itself is removed. No dead button.
+          replace_once('<a class="btn btn-acc btn-sm" href="#/contact">Hire Me</a>',
+                       '<a class="btn btn-acc btn-sm" href="' + WA_HIRE +
+                       '" target="_blank" rel="noopener">Hire Me</a>',
+                       'header hire me')
+          replace_once('<a class="hirebar-btn" href="#/contact">Hire Me</a>',
+                       '<a class="hirebar-btn" href="' + WA_HIRE +
+                       '" target="_blank" rel="noopener">Hire Me</a>',
+                       'hire bar hire me')
+          replace_once('<a class="hirebar-book" href="#/contact?book=1">Book a Call</a>',
+                       '<a class="hirebar-book" href="' + WA_BOOK +
+                       '" target="_blank" rel="noopener">Book a Call</a>',
+                       'hire bar book a call')
+
+          # 4. Routes disabled safely: Pricing, About, Contact, Services
+          # and every individual service page resolve to Home before
+          # rendering, so old bookmarks and stray links land on Home
+          # instead of a removed page or a broken screen. Page code stays
+          # in the file, unreachable, so nothing else breaks.
+          replace_once('''var seg=path.split("/");\n return {page:seg[0]||"home",arg:seg[1]||"",params:params};\n}''',
+                       '''var seg=path.split("/");\n var pg=seg[0]||"home";\n if(["pricing","about","contact","services","service"].indexOf(pg)>-1)pg="home";\n return {page:pg,arg:seg[1]||"",params:params};\n}''',
+                       'route guard')
+
+          # 5. Every remaining in site link to a removed page is
+          # retargeted, with labels corrected where they named the page.
+          s = s.replace('["All services","#/services"', '["Live Work","#/work"')
+          s = s.replace('href="#/services">All services', 'href="#/work">See live work')
+          s = s.replace('["Pricing","#/pricing"', '["Live Work","#/work"')
+          s = s.replace('["See packages","#/pricing"]', '["See live work","#/work"]')
+          s = s.replace('["About Kelvin","#/about"', '["Home","#/home"')
+          s = re.sub(r'\["[^"]+ service","#/service/[^"]+"\]',
+                     '["Live Work","#/work"]', s)
+          # Dynamic service card and row links on Home go to Live Work.
+          assert s.count('href="#/service/\'+s.id+\'"') == 2
+          s = s.replace('href="#/service/\'+s.id+\'"', 'href="#/work"')
+          s = s.replace('>Explore service →</a>', '>See live work →</a>')
+          for label in ('Explore cold calling', 'Lead generation service',
+                        'Cold calling service', 'Explore lead generation'):
+              s = s.replace('>' + label, '>See live work')
+          # Any other removed page link: services, pricing and service
+          # detail links to Live Work proof, about links to Home, contact
+          # and booking links to Kelvin WhatsApp.
+          s = re.sub(r'#/service/[a-z-]+', '#/work', s)
+          s = s.replace('#/services', '#/work')
+          s = s.replace('#/pricing', '#/work')
+          s = s.replace('#/about', '#/home')
+          s = s.replace('#/contact?book=1', WA_BOOK)
+          s = re.sub(r'#/contact\?[^"\'\s\]]+', WA_HIRE, s)
+          s = s.replace('#/contact', WA_HIRE)
+
+          # Verification: no link anywhere points at a removed page,
+          # menu is exactly two items, protected pieces intact.
+          for dead in ('#/pricing', '#/about', '#/contact', '#/services',
+                       '#/service/'):
+              assert dead not in s, dead
+          assert 'var MAIN_NAV=[["home","Home"],["work","Live Work"]];' in s
+          assert 'var NAV=[["home","Home"],["work","Live Work"]];' in s
+          assert '["pricing","about","contact","services","service"]' in s
+          assert s.count('>Hire Me</a>') >= 2
+          assert WA_HIRE in s and WA_BOOK in s
+          for token in ('portfolio-organize-20261217',
+                        'portfolio-removals-20261217', 'logo-dark', 'logo-light',
+                        '#FF6E00', 'galCount', 'homeGalCount',
+                        'PAGES.home=function', 'PAGES.work=function',
+                        'kelvinalpha55@gmail.com', '+234 814 597 6276'):
+              assert token in s, token
+          start = s.index('LIVE_SITES=[') + len('LIVE_SITES=')
+          live = json.loads(s[start:s.index('];', start) + 1])
+          assert len(live) == 75
+          assert sum(1 for x in live if x.get('c') == 'travel') == 5
+          assert sum(1 for x in live if x.get('c') == 'realestate') == 17
+          p.write_text(s, encoding='utf-8')
+          print('two page menu applied; bytes', len(orig), '->', len(s),
+                '; live sites 75; travel 5; real estate 17')
+          PY
+      - name: Commit and self remove
+        run: |
+          rm .github/workflows/portfolio-two-pages.yml
+          git config user.name "Momentum"
+          git config user.email "kelvinalpha55@gmail.com"
+          git add index.html .github/workflows/portfolio-two-pages.yml
+          git commit -m "Keep Home and Live Work in menu, remove Pricing About Contact Services pages"
+          git push
