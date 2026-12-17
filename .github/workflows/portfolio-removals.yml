@@ -1,0 +1,135 @@
+name: Portfolio removals Kelvin 2026-12-17
+on:
+  push:
+    paths:
+      - '.github/workflows/portfolio-removals.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: portfolio-removals
+  cancel-in-progress: false
+jobs:
+  removals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply exact removals only
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          p = pathlib.Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          orig = s
+
+          def sub_once(pattern, repl, label, flags=0):
+              global s
+              s2, n = re.subn(pattern, repl, s, count=1, flags=flags)
+              assert n == 1, (label, n)
+              s = s2
+
+          def replace_once(old, new, label):
+              global s
+              assert s.count(old) == 1, (label, s.count(old))
+              s = s.replace(old, new, 1)
+
+          # Protected baseline: organised design, logo, menu, filters, live work.
+          assert 'portfolio-organize-20261217' in s
+          assert 'portfolio-filter-fix-20261217' in s
+          for token in ('logo-dark', 'logo-light', '#FF6E00', 'galCount', 'homeGalCount',
+                        'foot-contact', 'PAGES.contact', 'PAGES.templates'):
+              assert token in s, token
+          start = s.index('LIVE_SITES=[') + len('LIVE_SITES=')
+          live = json.loads(s[start:s.index('];', start) + 1])
+          assert len(live) == 75, len(live)
+          assert sum(1 for x in live if x.get('c') == 'travel') == 5
+          assert sum(1 for x in live if x.get('c') == 'realestate') == 17
+          fi = s.index('<div class="foot-contact">')
+          footer_before = s[fi:fi + 4000]
+          assert 'kelvinalpha55@gmail.com' in footer_before
+          assert '+234 814 597 6276' in footer_before
+
+          # 1. Template Library sections removed everywhere they render as a
+          # section (home section and the band on other pages). The templates
+          # route and its data stay, so existing #/templates links never break.
+          sub_once(r'function tplBand\(\)\{.*?\}\nfunction tplHomeSection\(\)',
+                   'function tplBand(){return ""}\nfunction tplHomeSection()',
+                   'tplBand', re.S)
+          sub_once(r'function tplHomeSection\(\)\{.*?\}\nfunction tplHomeRender\(\)',
+                   'function tplHomeSection(){return ""}\nfunction tplHomeRender()',
+                   'tplHomeSection', re.S)
+          assert '200 Envato templates.<br>' not in s
+          assert '200 Envato website templates.<br>' not in s
+          assert 'PAGES.templates' in s and '#/templates' in s
+
+          # 2. Repeated contact pills removed in exactly three home sections:
+          # We build growth systems (aboutHome), Professional cold calling
+          # (coldCallingHome), Lead generation proof (leadHomeSection).
+          # Hero, footer, contact page, hire bar and mobile menu keep theirs.
+          replace_once("See the live work</a></div>'+contactPills()",
+                       "See the live work</a></div>'", 'growth contact pills')
+          replace_once('''Hire Kelvin to call for you</a></div>'+contactPills("","Hi Kelvin, I am interested in professional cold calling for my company. I would like to talk about appointments and demos.")''',
+                       "Hire Kelvin to call for you</a></div>'", 'cold calling contact pills')
+          replace_once("""+'<p class="contact-note">Questions about the datasets? Email or call Kelvin directly.</p>'+contactPills()""",
+                       '', 'lead proof contact pills')
+          assert 'Questions about the datasets? Email or call Kelvin directly.' not in s
+          # Footer and contact page contact details remain.
+          assert 'kelvinalpha55@gmail.com' in s and '+234 814 597 6276' in s
+          assert 'Chat on WhatsApp' in s  # kept outside the three sections
+
+          # 3. Selected Work (Proof, not promises) on home: keep only Aurum
+          # Hotel and Digital Growth Journal. ConstructionOS and FleetOS
+          # cards leave this section; their case routes stay reachable.
+          replace_once("""+'<div class="grid2">'+PROJECTS.map(workCard).join("")+'</div></div></section>'
+           +demosSection()""",
+                       """+'<div class="grid2">'+PROJECTS.filter(function(p){return p.id==="aurum-hotel"||p.id==="digital-growth-journal"}).map(workCard).join("")+'</div></div></section>'
+           +demosSection()""",
+                       'selected work filter')
+          assert 'Aurum Hotel: WordPress Website' in s
+          assert 'Digital Growth Journal' in s
+
+          # 4. Testimonials: one picture only on the right. Keep the first
+          # tile (Kelvin navy suit), drop the other nine, size it as one
+          # tall picture instead of a mosaic.
+          sub_once(r'(var tiles=\[\s*\["data:[^"]+","[^"]+","m-big","[^"]+"\]),.*?(\];\s*return \'<section><div class="wrap testi-home">)',
+                   r'\1\2', 'testimonial tiles', re.S)
+          css = ('<style id="portfolio-removals-20261217">'
+                 '.testi-home .mosaic{grid-template-columns:1fr;grid-auto-rows:min(560px,72vw)}'
+                 '.testi-home .mosaic figure{height:100%}'
+                 '.testi-home .mosaic .m-big{grid-column:auto;grid-row:auto}'
+                 '@media(max-width:700px){.testi-home .mosaic{grid-auto-rows:min(440px,110vw)}}'
+                 '</style>')
+          assert 'portfolio-removals-20261217' not in s
+          s = s.replace('</head>', css + '\n</head>', 1)
+
+          # 5. Final "Let's build the system your business runs on" section
+          # removed entirely (ctaBanner renders on home and inner pages).
+          sub_once(r'function ctaBanner\(\)\{.*?\}\nfunction phero',
+                   'function ctaBanner(){return ""}\nfunction phero',
+                   'ctaBanner', re.S)
+          assert 'build the system your business runs on' not in s
+
+          # No broken anchors or counts after removals.
+          assert s != orig and len(s) < len(orig)
+          start = s.index('LIVE_SITES=[') + len('LIVE_SITES=')
+          live = json.loads(s[start:s.index('];', start) + 1])
+          assert len(live) == 75
+          assert sum(1 for x in live if x.get('c') == 'travel') == 5
+          assert sum(1 for x in live if x.get('c') == 'realestate') == 17
+          for token in ('portfolio-organize-20261217', 'logo-dark', 'logo-light',
+                        '#FF6E00', 'galCount', 'homeGalCount', 'foot-contact',
+                        'PAGES.contact', 'PAGES.templates', '#/templates',
+                        'kelvinalpha55@gmail.com', '+234 814 597 6276'):
+              assert token in s, token
+          p.write_text(s, encoding='utf-8')
+          print('removals applied; bytes', len(orig), '->', len(s),
+                '; live sites 75; travel 5; real estate 17')
+          PY
+      - name: Commit and self remove
+        run: |
+          rm .github/workflows/portfolio-removals.yml
+          git config user.name "Momentum"
+          git config user.email "kelvinalpha55@gmail.com"
+          git add index.html .github/workflows/portfolio-removals.yml
+          git commit -m "Remove template library, repeated contacts and final CTA sections"
+          git push
